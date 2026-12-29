@@ -1,13 +1,73 @@
-And this? How does this work?
--It's Bliviant.
-What does it do?
--Proves you had it.
-...
+# Bliviant
 
-- Sample archive output/ with super secret as timestamp proof of creation.
-- Use this to sent with verifyable timestamp EG self email as attachment or cloud/blockchain updload --> later proof you had it ...
+Create cryptographic proof packages for files, optionally encrypt them for a recipient, and timestamp the manifest using an RFC 3161 TSA.
 
-## Sample log
+## Features
+
+- Creates a normalized TAR archive.
+- Generates SHA-256 digests for the archive and its files.
+- Signs the manifest using a temporary RSA key.
+- Requests an RFC 3161 timestamp from DigiCert.
+- Encrypts the description using RSA-OAEP/SHA-256.
+- Optionally encrypts the archive using AES-256-CTR with HMAC-SHA-256 authentication.
+- Restores and verifies the proof package.
+
+## Cryptography
+
+| Operation | Algorithm |
+| --- | --- |
+| Hashing | SHA-256 |
+| Manifest signature | RSA / SHA-256 |
+| Timestamp | RFC 3161 |
+| Description encryption | RSA-OAEP / SHA-256 |
+| Archive encryption | AES-256-CTR |
+| Archive authentication | HMAC-SHA-256 |
+| Key wrapping | RSA-OAEP / SHA-256 |
+
+Archive encryption uses independently generated AES and HMAC keys. They are combined and wrapped with the recipient's RSA public key. The HMAC is verified before decryption.
+
+Each package contains a temporary signing public key. Its signature verifies against that key, but the key itself does not establish signer identity.
+
+## Requirements
+
+- Bash
+- OpenSSL
+- GNU tar and coreutils
+- `ssh-keygen`
+- `curl`
+- `xxd`
+- `tput`
+- System CA certificates
+
+## Usage
+
+Place the files to package in `input/<REPO_NAME>/`.
+
+Create an encrypted proof package:
+
+```bash
+./run_encrypt.sh
+```
+
+Reveal and verify it:
+
+```bash
+./run_decrypt.sh
+```
+
+The default output package is:
+
+```text
+output/bling_proof.tar.bz2
+```
+
+Restored files are written to:
+
+```text
+output/bling_proof/
+```
+
+### Sample log
 
 ### Encrypt
 ```
@@ -169,3 +229,41 @@ SUCCESS: Proofs match.
 ✔ ~/Desktop/Bliviant [main|✚ 6…3] 
 
 ```
+
+
+## Configuration
+
+Settings are defined in `shared/config.sh`.
+
+| Setting | Default |
+| --- | --- |
+| `REPO_NAME` | `bling` |
+| `PRIVKEY_PATH` | `~/.ssh/sshkfd1` |
+| `RSA_BITS` | `16384` |
+| `TAR_MTIME` | `UTC 2025-01-01` |
+| `EXCLUDE_PATTERNS` | `.git build bin` |
+| `ENABLE_TSA_TIMESTAMP` | `1` |
+
+The recipient's public key must be available at `${PRIVKEY_PATH}.pub`. The private key is required to decrypt the package.
+
+## Scripts
+
+| Script | Purpose |
+| --- | --- |
+| `run_encrypt.sh` | Creates an encrypted proof package |
+| `run_decrypt.sh` | Extracts, verifies, decrypts, and restores a package |
+| `create/create_proof.sh` | Creates proof material |
+| `reveal/reveal_proof.sh` | Verifies and reveals extracted proof material |
+| `shared/config.sh` | Configuration |
+| `shared/proof_verify.sh` | Proof comparison and verification |
+
+## Security notes
+
+- The TSA timestamp establishes that the manifest existed no later than the timestamped time. It does not establish when the source files were created.
+- The configured TSA endpoint currently uses HTTP: `http://timestamp.digicert.com`.
+- The temporary signing key does not authenticate the creator. Use an independently trusted key fingerprint when signer identity matters.
+- File-list verification currently uses source paths and should not be relied on as portable verification of the restored directory.
+- `RSA_BITS=16384` is unusually large and can make key generation slow.
+- `shred` cannot guarantee secure deletion on all storage media and filesystems.
+
+Review the implementation and test it in your target environment before relying on its output.
